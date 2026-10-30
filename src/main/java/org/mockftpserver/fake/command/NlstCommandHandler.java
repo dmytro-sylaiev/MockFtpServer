@@ -19,6 +19,7 @@ import org.mockftpserver.core.command.Command;
 import org.mockftpserver.core.command.ReplyCodes;
 import org.mockftpserver.core.session.Session;
 import org.mockftpserver.core.util.StringUtil;
+import org.mockftpserver.env.DeclaredEnvVariables;
 
 import java.util.List;
 
@@ -55,16 +56,21 @@ public class NlstCommandHandler extends AbstractFakeCommandHandler {
 
         this.replyCodeForFileSystemException = ReplyCodes.SYSTEM_ERROR;
         List names = getFileSystem().listNames(path);
-        String directoryListing = StringUtil.join(names, endOfLine());
-        directoryListing += directoryListing.length() > 0 ? endOfLine() : "";
+        if (Boolean.parseBoolean(System.getenv(DeclaredEnvVariables.RETURN_ERROR_CODE_ON_NLST_EMPTY_DIR))
+                && names.isEmpty()) {
+            sendReply(session, ReplyCodes.READ_FILE_ERROR, "filesystem.emptyDirectory");
+        } else {
+            String directoryListing = StringUtil.join(names, endOfLine());
+            directoryListing += directoryListing.length() > 0 ? endOfLine() : "";
 
-        sendReply(session, ReplyCodes.TRANSFER_DATA_INITIAL_OK);
+            sendReply(session, ReplyCodes.TRANSFER_DATA_INITIAL_OK);
 
-        session.openDataConnection();
-        session.sendData(directoryListing.getBytes(), directoryListing.length());
-        session.closeDataConnection();
+            session.openDataConnection();
+            session.sendData(directoryListing.getBytes(), directoryListing.length());
+            session.closeDataConnection();
 
-        sendReply(session, ReplyCodes.TRANSFER_DATA_FINAL_OK);
+            sendReply(session, ReplyCodes.TRANSFER_DATA_FINAL_OK);
+        }
     }
 
 }

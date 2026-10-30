@@ -2,6 +2,7 @@
 /bin/
 /build/
 /out/
+/docker/*.jar
 
 # IDEA files
 *.eml

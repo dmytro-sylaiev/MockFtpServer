@@ -184,6 +184,9 @@ public class DefaultSession implements Session {
      */
     public int switchToPassiveMode() {
         try {
+            if (passiveModeDataSocket != null) {
+                passiveModeDataSocket.close();
+            }
             passiveModeDataSocket = serverSocketFactory.createServerSocket(8821);
             return passiveModeDataSocket.getLocalPort();
         }

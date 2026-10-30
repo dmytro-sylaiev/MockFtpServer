@@ -1,5 +1,6 @@
 package org.mockftpserver.entry;
 
+import org.mockftpserver.env.DeclaredEnvVariables;
 import org.mockftpserver.fake.FakeFtpServer;
 import org.mockftpserver.fake.UserAccount;
 import org.mockftpserver.fake.filesystem.DirectoryEntry;
@@ -10,10 +11,8 @@ import org.mockftpserver.stub.StubFtpServer;
 
 public class EntryPoint {
 
-    private static final String MODE_KEY_PROPERTY = "MODE";
-
     public static void main(String[] args) {
-        if (System.getProperty(MODE_KEY_PROPERTY).equals("FAKE")) {
+        if ("FAKE".equals(System.getenv(DeclaredEnvVariables.MODE_KEY))) {
             startFakeFTPServer();
         } else {
             startStubFTPServer();
@@ -25,10 +24,12 @@ public class EntryPoint {
 
         FileSystem fileSystem = new UnixFakeFileSystem();
         fileSystem.add(new DirectoryEntry("/data"));
+        fileSystem.add(new DirectoryEntry("/data/empty"));
         fileSystem.add(new FileEntry("/data/file1.txt", "abcdef 1234567890"));
         fakeFtpServer.setFileSystem(fileSystem);
         UserAccount userAccount = new UserAccount("joe", "joe123", "/data");
-        userAccount.setAccountRequiredForLogin(true);
+        userAccount.setAccountRequiredForLogin(
+                Boolean.parseBoolean(System.getenv(DeclaredEnvVariables.REQUIRE_ACC)));
         fakeFtpServer.addUserAccount(userAccount);
         fakeFtpServer.start();
     }
