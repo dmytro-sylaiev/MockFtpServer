@@ -6,7 +6,7 @@ plugins {
     id 'signing'
 }
 
-version = "3.3.0-talend"
+version = "3.3.0-talend-bsd44"
 group = 'org.mockftpserver'
 base {
     archivesName = 'MockFtpServer'

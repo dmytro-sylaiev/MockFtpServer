@@ -4,6 +4,7 @@ import org.mockftpserver.env.DeclaredEnvVariables;
 import org.mockftpserver.fake.FakeFtpServer;
 import org.mockftpserver.fake.UserAccount;
 import org.mockftpserver.fake.filesystem.DirectoryEntry;
+import org.mockftpserver.fake.filesystem.FakeBSD44FileSystem;
 import org.mockftpserver.fake.filesystem.FileEntry;
 import org.mockftpserver.fake.filesystem.FileSystem;
 import org.mockftpserver.fake.filesystem.UnixFakeFileSystem;
@@ -22,12 +23,12 @@ public class EntryPoint {
     private static void startFakeFTPServer() {
         FakeFtpServer fakeFtpServer = new FakeFtpServer();
 
-        FileSystem fileSystem = new UnixFakeFileSystem();
+        FileSystem fileSystem = new FakeBSD44FileSystem();
         fileSystem.add(new DirectoryEntry("/data"));
         fileSystem.add(new DirectoryEntry("/data/empty"));
         fileSystem.add(new FileEntry("/data/file1.txt", "abcdef 1234567890"));
         fakeFtpServer.setFileSystem(fileSystem);
-        UserAccount userAccount = new UserAccount("joe", "joe123", "/data");
+        UserAccount userAccount = new UserAccount("joe", "joe123", "/");
         userAccount.setAccountRequiredForLogin(
                 Boolean.parseBoolean(System.getenv(DeclaredEnvVariables.REQUIRE_ACC)));
         fakeFtpServer.addUserAccount(userAccount);
