@@ -20,9 +20,12 @@ import static org.junit.jupiter.api.Assertions.*;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockftpserver.core.MockFtpServerException;
 import org.mockftpserver.core.command.Command;
+import org.mockftpserver.core.command.CommandHandler;
+import org.mockftpserver.core.command.CommandNames;
 import org.mockftpserver.core.socket.StubServerSocket;
 import org.mockftpserver.core.socket.StubServerSocketFactory;
 import org.mockftpserver.core.socket.StubSocket;
@@ -31,11 +34,15 @@ import org.mockftpserver.core.util.AssertFailedException;
 import org.mockftpserver.test.AbstractTestCase;
 
 import java.io.*;
+import java.net.BindException;
 import java.net.InetAddress;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -235,6 +242,32 @@ class DefaultSessionTest extends AbstractTestCase {
         session.closeDataConnection();
         assertTrue(stubSocket.isClosed());
         assertTrue(stubServerSocket.isClosed());
+        assertNull(session.passiveModeDataSocket);
+    }
+
+    @Test
+    void testCloseDataConnection_PassiveMode_DataConnectionNeverOpened() throws IOException {
+        StubServerSocket stubServerSocket = new StubServerSocket(PORT);
+        session.serverSocketFactory = new StubServerSocketFactory(stubServerSocket);
+
+        session.switchToPassiveMode();
+        session.closeDataConnection();
+        assertTrue(stubServerSocket.isClosed());
+        assertNull(session.passiveModeDataSocket);
+    }
+
+    @Test
+    void testRun_ClosesPassiveSocketWhenSessionEnds() throws IOException {
+        StubServerSocket stubServerSocket = new StubServerSocket(PORT);
+        session.serverSocketFactory = new StubServerSocketFactory(stubServerSocket);
+        commandHandlerMap.put(CommandNames.CONNECT, (CommandHandler) (command, s) -> {
+            s.switchToPassiveMode();
+            s.close();
+        });
+
+        session.run();
+        assertTrue(stubServerSocket.isClosed());
+        assertNull(session.passiveModeDataSocket);
     }
 
     @Test
@@ -247,6 +280,50 @@ class DefaultSessionTest extends AbstractTestCase {
         int port = session.switchToPassiveMode();
         assertSame(stubServerSocket, session.passiveModeDataSocket);
         assertEquals(PORT, port);
+    }
+
+    @Test
+    void testSwitchToPassiveMode_DefaultsToSinglePort() {
+        List<Integer> requestedPorts = new ArrayList<>();
+        session.serverSocketFactory = port -> {
+            requestedPorts.add(port);
+            return new StubServerSocket(port);
+        };
+
+        session.switchToPassiveMode();
+        assertEquals(Collections.singletonList(DefaultSession.DEFAULT_PASSIVE_PORT), requestedPorts);
+    }
+
+    @Test
+    void testSwitchToPassiveMode_PortRange_SkipsPortsInUse() {
+        List<Integer> requestedPorts = new ArrayList<>();
+        session.serverSocketFactory = port -> {
+            requestedPorts.add(port);
+            if (port < 8823) {
+                throw new BindException("in use");
+            }
+            return new StubServerSocket(port);
+        };
+        session.setPassivePortRange(8821, 8825);
+
+        assertEquals(8823, session.switchToPassiveMode());
+        assertEquals(Arrays.asList(8821, 8822, 8823), requestedPorts);
+    }
+
+    @Test
+    void testSwitchToPassiveMode_PortRange_NoFreePort() {
+        session.serverSocketFactory = port -> {
+            throw new BindException("in use");
+        };
+        session.setPassivePortRange(8821, 8822);
+
+        assertThrows(MockFtpServerException.class, () -> session.switchToPassiveMode());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"-1, 5", "10, 5", "0, 5", "1, 65536"})
+    void testSetPassivePortRange_Invalid(int min, int max) {
+        assertThrows(AssertFailedException.class, () -> session.setPassivePortRange(min, max));
     }
 
     @Test

@@ -30,12 +30,14 @@ import org.mockftpserver.core.util.AssertFailedException;
 
 import java.io.BufferedReader;
 import java.io.ByteArrayOutputStream;
+import java.io.Closeable;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.io.PrintWriter;
 import java.io.Writer;
+import java.net.BindException;
 import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
@@ -57,6 +59,7 @@ public class DefaultSession implements Session {
     private static final Logger LOG = LoggerFactory.getLogger(DefaultSession.class);
     private static final String END_OF_LINE = "\r\n";
     protected static final int DEFAULT_CLIENT_DATA_PORT = 21;
+    public static final int DEFAULT_PASSIVE_PORT = 8821;
 
     protected SocketFactory socketFactory = new DefaultSocketFactory();
     protected ServerSocketFactory serverSocketFactory = new DefaultServerSocketFactory();
@@ -70,6 +73,8 @@ public class DefaultSession implements Session {
     private OutputStream dataOutputStream;
     private Map commandHandlers;
     private int clientDataPort = DEFAULT_CLIENT_DATA_PORT;
+    private int passivePortMin = DEFAULT_PASSIVE_PORT;
+    private int passivePortMax = DEFAULT_PASSIVE_PORT;
     private InetAddress clientHost;
     private InetAddress serverHost;
     private Map attributes = new HashMap();
@@ -184,10 +189,8 @@ public class DefaultSession implements Session {
      */
     public int switchToPassiveMode() {
         try {
-            if (passiveModeDataSocket != null) {
-                passiveModeDataSocket.close();
-            }
-            passiveModeDataSocket = serverSocketFactory.createServerSocket(8821);
+            closePassiveSocket();
+            passiveModeDataSocket = openPassiveSocket();
             return passiveModeDataSocket.getLocalPort();
         }
         catch (IOException e) {
@@ -196,22 +199,79 @@ public class DefaultSession implements Session {
     }
 
     /**
+     * Set the range of local ports from which passive mode data sockets are allocated. Ports are tried
+     * in ascending order, skipping any that are already in use. The default is the single
+     * port {@link #DEFAULT_PASSIVE_PORT}. Specify 0 for both values to use any free ephemeral port.
+     *
+     * @param min - the lowest port to use
+     * @param max - the highest port to use
+     */
+    public void setPassivePortRange(int min, int max) {
+        Assert.isTrue(min >= 0 && max <= 65535 && min <= max,
+                "The passive port range [" + min + "-" + max + "] is not valid");
+        Assert.isTrue(min != 0 || max == 0, "A passive port range starting at 0 must be exactly [0-0]");
+        this.passivePortMin = min;
+        this.passivePortMax = max;
+    }
+
+    private ServerSocket openPassiveSocket() throws IOException {
+        BindException lastBindException = null;
+        for (int port = passivePortMin; port <= passivePortMax; port++) {
+            try {
+                return serverSocketFactory.createServerSocket(port);
+            }
+            catch (BindException e) {
+                LOG.debug("Passive mode port " + port + " is in use");
+                lastBindException = e;
+            }
+        }
+        throw new MockFtpServerException("No free passive mode port in range ["
+                + passivePortMin + "-" + passivePortMax + "]", lastBindException);
+    }
+
+    private void closePassiveSocket() {
+        if (passiveModeDataSocket != null) {
+            try {
+                passiveModeDataSocket.close();
+            }
+            catch (IOException e) {
+                LOG.error("Error closing passive mode data socket", e);
+            }
+            passiveModeDataSocket = null;
+        }
+    }
+
+    private void closeQuietly(Closeable closeable) {
+        if (closeable != null) {
+            try {
+                closeable.close();
+            }
+            catch (IOException e) {
+                LOG.error("Error closing client data socket", e);
+            }
+        }
+    }
+
+    /**
      * @see org.mockftpserver.core.session.Session#closeDataConnection()
      */
     public void closeDataConnection() {
+        LOG.debug("Flushing and closing client data socket");
         try {
-            LOG.debug("Flushing and closing client data socket");
-            dataOutputStream.flush();
-            dataOutputStream.close();
-            dataInputStream.close();
-            dataSocket.close();
-
-            if (passiveModeDataSocket != null) {
-                passiveModeDataSocket.close();
+            if (dataOutputStream != null) {
+                dataOutputStream.flush();
+                dataOutputStream.close();
+            }
+            if (dataInputStream != null) {
+                dataInputStream.close();
             }
         }
         catch (IOException e) {
             LOG.error("Error closing client data socket", e);
+        }
+        finally {
+            closeQuietly(dataSocket);
+            closePassiveSocket();
         }
     }
 
@@ -408,6 +468,8 @@ public class DefaultSession implements Session {
         }
         finally {
             LOG.debug("Cleaning up the session");
+            closeQuietly(dataSocket);
+            closePassiveSocket();
             try {
                 controlConnectionReader.close();
                 controlConnectionWriter.close();
