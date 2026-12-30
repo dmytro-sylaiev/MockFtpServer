@@ -12,5 +12,5 @@ ENV PASSIVE_PORTS=8821-8830
 EXPOSE 21 8821-8830
 
 RUN mkdir /opt/ftpStub
-COPY MockFtpServer-3.3.1-talend.jar /opt/ftpStub/
-CMD java -DMODE=$MODE -jar /opt/ftpStub/MockFtpServer-3.3.1-talend.jar
+COPY MockFtpServer-3.3.1-talend-bsd44.jar /opt/ftpStub/
+CMD java -DMODE=$MODE -jar /opt/ftpStub/MockFtpServer-3.3.1-talend-bsd44.jar
