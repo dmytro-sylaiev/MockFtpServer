@@ -19,5 +19,11 @@ public final class DeclaredEnvVariables {
      */
     public static final String RETURN_ERROR_CODE_ON_NLST_EMPTY_DIR = "EMPTY_DIR_NLST_ERROR";
 
+    /**
+     * Passive mode data port or port range, e.g. `8821` or `8821-8830`.
+     * Defaults to 8821 if not set
+     */
+    public static final String PASSIVE_PORTS = "PASSIVE_PORTS";
+
     private DeclaredEnvVariables() {}
 }

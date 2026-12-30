@@ -92,6 +92,8 @@ public abstract class AbstractFtpServer implements Runnable {
     private Map commandHandlers;
     private Thread serverThread;
     private int serverControlPort = DEFAULT_SERVER_CONTROL_PORT;
+    private int passivePortMin = DefaultSession.DEFAULT_PASSIVE_PORT;
+    private int passivePortMax = DefaultSession.DEFAULT_PASSIVE_PORT;
     private final Object startLock = new Object();
 
     // Map of Session -> SessionInfo
@@ -307,6 +309,23 @@ public abstract class AbstractFtpServer implements Runnable {
     }
 
     /**
+     * Set the range of local ports from which passive mode data connection sockets are allocated.
+     * Ports are tried in ascending order, skipping any that are already in use, so the range
+     * limits the number of concurrent passive mode transfers. The default is the single
+     * port 8821. Specify 0 for both values to use any free ephemeral port.
+     *
+     * @param min - the lowest passive mode port
+     * @param max - the highest passive mode port
+     */
+    public void setPassivePortRange(int min, int max) {
+        Assert.isTrue(min >= 0 && max <= 65535 && min <= max,
+                "The passive port range [" + min + "-" + max + "] is not valid");
+        Assert.isTrue(min != 0 || max == 0, "A passive port range starting at 0 must be exactly [0-0]");
+        this.passivePortMin = min;
+        this.passivePortMax = max;
+    }
+
+    /**
      * Return true if this server is fully shutdown -- i.e., there is no active (alive) threads and
      * all sockets are closed. This method is intended for testing only.
      *
@@ -343,7 +362,9 @@ public abstract class AbstractFtpServer implements Runnable {
      * @return a Session
      */
     protected Session createSession(Socket clientSocket) {
-        return new DefaultSession(clientSocket, commandHandlers);
+        DefaultSession session = new DefaultSession(clientSocket, commandHandlers);
+        session.setPassivePortRange(passivePortMin, passivePortMax);
+        return session;
     }
 
     private void cleanupClosedSessions() {

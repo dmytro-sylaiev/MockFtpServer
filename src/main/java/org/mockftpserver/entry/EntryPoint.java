@@ -1,5 +1,6 @@
 package org.mockftpserver.entry;
 
+import org.mockftpserver.core.server.AbstractFtpServer;
 import org.mockftpserver.env.DeclaredEnvVariables;
 import org.mockftpserver.fake.FakeFtpServer;
 import org.mockftpserver.fake.UserAccount;
@@ -32,12 +33,33 @@ public class EntryPoint {
         userAccount.setAccountRequiredForLogin(
                 Boolean.parseBoolean(System.getenv(DeclaredEnvVariables.REQUIRE_ACC)));
         fakeFtpServer.addUserAccount(userAccount);
+        configurePassivePorts(fakeFtpServer);
         fakeFtpServer.start();
     }
 
     private static void startStubFTPServer() {
         StubFtpServer stubFtpServer = new StubFtpServer();
+        configurePassivePorts(stubFtpServer);
         stubFtpServer.start();
+    }
+
+    private static void configurePassivePorts(AbstractFtpServer server) {
+        String passivePorts = System.getenv(DeclaredEnvVariables.PASSIVE_PORTS);
+        if (passivePorts == null || passivePorts.trim().isEmpty()) {
+            return;
+        }
+        try {
+            String[] bounds = passivePorts.trim().split("-", -1);
+            int min = Integer.parseInt(bounds[0].trim());
+            int max = bounds.length == 1 ? min : Integer.parseInt(bounds[1].trim());
+            if (bounds.length > 2) {
+                throw new NumberFormatException(passivePorts);
+            }
+            server.setPassivePortRange(min, max);
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException("Invalid " + DeclaredEnvVariables.PASSIVE_PORTS
+                    + " value [" + passivePorts + "]; expected a port or a range such as 8821-8830", e);
+        }
     }
 
 }
